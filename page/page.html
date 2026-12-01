@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dose · modlit</title>
+<meta name="description" content="Fit dose-response curves in the browser: four- and five-parameter logistic fits, EC50 and IC50 with confidence intervals, curve comparisons and publication-ready figures. Your data never leaves the page.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root { --bg:#f7f7f9; --panel:#ffffff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --accent:#4f46e5; --warn:#b45309; --soft:#f3f4f6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, sans-serif; }
+  nav { display:flex; align-items:center; gap:16px; padding:10px 20px; border-bottom:1px solid var(--border); background:var(--panel); }
+  nav a { color:var(--text); font-weight:700; text-decoration:none; }
+  nav strong { font-size:18px; font-weight:600; }
+  nav span { color:var(--muted); font-size:13px; }
+  main { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; padding:20px; max-width:1900px; margin:0 auto; --h:calc(100vh - 100px); }
+  .side { display:grid; grid-template-rows:auto minmax(0,1fr); gap:10px; min-width:0; }
+  .tabs { display:flex; gap:6px; }
+  .tabs button[aria-selected=true] { border-color:var(--accent); color:var(--accent); }
+  .side > .panel[hidden] { display:none; }
+  @media (min-width:1100px) {
+    main { grid-template-columns:340px minmax(0,1fr); align-items:start; }
+    #controls { position:sticky; top:20px; max-height:var(--h); }
+    .side { grid-column:1 / -1; }
+  }
+  @media (min-width:1500px) {
+    main { grid-template-columns:340px minmax(0,1fr) 400px; grid-template-areas:"controls centre docs"; }
+    .centre { grid-area:centre; }
+    .side { display:contents; }
+    .tabs { display:none; }
+    #controls { grid-area:controls; } #docs { grid-area:docs; }
+    .side > .panel, .side > .panel[hidden] { display:grid; max-height:var(--h); position:sticky; top:20px; }
+  }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px 16px; display:grid; gap:12px; grid-auto-rows:max-content; align-content:start; overflow-y:auto; }
+  .panel h2 { margin:4px 0 0; font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); font-weight:600; }
+  label { font-size:13px; }
+  textarea { width:100%; height:180px; font:12px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; padding:8px; border:1px solid var(--border); border-radius:7px; resize:vertical; white-space:pre; tab-size:12; }
+  select, button, input[type=number] { font:inherit; font-size:13px; color:var(--text); background:var(--panel); border:1px solid var(--border); border-radius:7px; padding:5px 9px; }
+  input[type=number] { width:80px; }
+  button { cursor:pointer; } button:hover { border-color:var(--accent); }
+  button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); }
+  .buttons { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .opt { display:grid; grid-template-columns:auto 1fr auto; gap:6px 10px; align-items:center; font-size:13px; }
+  .opt .n { color:var(--muted); }
+  .hint { font-size:12px; color:var(--muted); margin:0; }
+  .centre { display:grid; gap:16px; min-width:0; align-content:start; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+  .plothead { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px; }
+  .plothead h3 { margin:0; font-size:15px; }
+  #plot svg { width:100%; display:block; }
+  table { border-collapse:collapse; width:100%; font-size:13px; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+  th { font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:600; }
+  td small { display:block; color:var(--muted); font-size:11.5px; }
+  .tag { font-size:11px; color:var(--accent); border:1px solid var(--accent); border-radius:4px; padding:0 4px; margin-left:4px; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:-1px; }
+  .warn { color:var(--warn); font-size:13px; margin:6px 0 0; }
+  .tests p { margin:4px 0; font-size:13.5px; }
+  .tests b.yes { color:var(--accent); }
+  .err { color:var(--warn); font-size:13px; }
+  #docs h2 { margin:0 0 6px; font-size:16px; text-transform:none; letter-spacing:0; color:var(--text); }
+  #docs h3 { margin:14px 0 4px; font-size:14px; font-weight:600; }
+  #docs p { margin:0 0 8px; font-size:13px; color:var(--muted); text-wrap:pretty; }
+  #docs a { color:var(--accent); }
+  #docs .eq { margin:6px 0 10px; font-size:14px; color:var(--text); overflow-x:auto; }
+</style>
+</head>
+<body>
+<nav>
+  <a href="/">modlit</a>
+  <strong>dose</strong><span>Dose-response curve fitting, in your browser</span>
+</nav>
+<main>
+  <div class="centre">
+    <div class="card">
+      <div class="plothead"><h3 id="title">Fitted curves</h3>
+        <div class="buttons">
+          <label><input type="checkbox" id="means"> Show means ± SD</label>
+          <label><input type="checkbox" id="bands" checked> 95% confidence bands</label>
+          <button id="svg">Download figure (SVG)</button>
+        </div>
+      </div>
+      <div id="plot"></div>
+    </div>
+    <div class="card">
+      <div class="plothead"><h3>Parameters</h3><button id="csv">Download results (CSV)</button></div>
+      <div id="table"></div>
+      <div id="warnings"></div>
+    </div>
+    <div class="card tests" id="compare" hidden>
+      <div class="plothead"><h3>Do the curves differ?</h3></div>
+      <div id="tests"></div>
+    </div>
+  </div>
+  <aside class="side">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-controls" aria-controls="controls" aria-selected="true">Data and model</button>
+      <button role="tab" id="tab-docs" aria-controls="docs" aria-selected="false">How it works</button>
+    </div>
+    <section class="panel" id="controls" role="tabpanel" aria-labelledby="tab-controls">
+      <h2>Data</h2>
+      <p class="hint">Paste from a spreadsheet: doses in the first column, responses in the others. Columns with the same heading are replicates of one curve; give each curve its own heading. Blank cells are fine.</p>
+      <textarea id="data" spellcheck="false"></textarea>
+      <div class="buttons">
+        <span class="hint">Examples:</span>
+        <button data-ex="ryegrass">Ryegrass</button>
+        <button data-ex="salba">Two herbicides</button>
+        <button data-ex="spinach">Five curves</button>
+      </div>
+      <label><input type="checkbox" id="logx"> Doses are already log₁₀</label>
+      <p class="err" id="parseerr"></p>
+      <h2>Model</h2>
+      <div class="buttons" id="models">
+        <button data-model="4" aria-pressed="true">4-parameter</button>
+        <button data-model="5">5-parameter (asymmetric)</button>
+      </div>
+      <h2>Constraints</h2>
+      <div class="opt">
+        <input type="checkbox" id="fixb"><label for="fixb">Fix bottom at</label><input type="number" id="fixbv" value="0" step="any">
+        <input type="checkbox" id="fixt"><label for="fixt">Fix top at</label><input type="number" id="fixtv" value="100" step="any">
+        <input type="checkbox" id="fixh"><label for="fixh">Fix Hill slope at</label><input type="number" id="fixhv" value="1" step="any">
+      </div>
+      <p class="hint">Fix a plateau when the data don't reach it, for instance at 0 and 100 for responses normalised to controls.</p>
+      <h2>Shared between curves</h2>
+      <div class="buttons">
+        <label><input type="checkbox" class="share" data-p="0"> Bottom</label>
+        <label><input type="checkbox" class="share" data-p="1"> Top</label>
+        <label><input type="checkbox" class="share" data-p="3"> Hill slope</label>
+        <label><input type="checkbox" class="share" data-p="2"> EC50</label>
+      </div>
+      <p class="hint">A shared parameter is fitted once, to all the curves together.</p>
+    </section>
+    <section class="panel" id="docs" role="tabpanel" aria-labelledby="tab-docs">
+      <h2>How it works</h2>
+      <p>Everything runs in this page: the data you paste is never uploaded. The fitting engine is written in Rust and compiled to WebAssembly.</p>
+      <h3>The model</h3>
+      <p>The four-parameter logistic, in the form used by GraphPad Prism, with <i>x</i> the dose:</p>
+      <div class="eq"><math display="block"><mi>y</mi><mo>=</mo><mtext>Bottom</mtext><mo>+</mo><mfrac><mrow><mtext>Top</mtext><mo>−</mo><mtext>Bottom</mtext></mrow><mrow><mn>1</mn><mo>+</mo><msup><mn>10</mn><mrow><mo>(</mo><mtext>log EC50</mtext><mo>−</mo><msub><mi>log</mi><mn>10</mn></msub><mi>x</mi><mo>)</mo><mo>·</mo><mtext>Hill</mtext></mrow></msup></mrow></mfrac></math></div>
+      <p>Bottom and Top are the plateaus; the EC50 (or IC50, for a falling curve) is the dose giving a response halfway between them; the Hill slope sets how steep the curve is, positive for rising curves and negative for falling ones. A dose of zero is allowed and is drawn at the left of a broken axis. It is the same curve as the log-logistic LL.4 model of the R package drc <a href="https://doi.org/10.1371/journal.pone.0146021">[1]</a>.</p>
+      <p>The five-parameter model adds an asymmetry factor <i>s</i>, raising the denominator to the power <i>s</i>, for curves that bend more sharply at one end than the other <a href="https://doi.org/10.1016/j.ab.2005.04.035">[2]</a>. The EC50 reported is still the true half-way dose, not the curve's inflection point.</p>
+      <h3>Fitting</h3>
+      <p>The parameters minimise the sum of squared differences between the data and the curve, found with the Levenberg–Marquardt method <a href="https://doi.org/10.1137/0111030">[3]</a> from several starting slopes, keeping the best. Every replicate counts as its own point, as it should.</p>
+      <h3>Uncertainty</h3>
+      <p>Standard errors come from the curvature of the sum of squares at the best fit (the asymptotic covariance, σ²(JᵀJ)⁻¹), and 95% confidence intervals are ±t standard errors with the residual degrees of freedom. The EC50's interval is worked out on the log scale and then converted, so it is not symmetric about the EC50, which is the honest way round. The shaded bands show where the true curve lies with 95% confidence, from the same covariance. When several curves are fitted together, their scatter is pooled into one residual variance, as in drc; this is what makes the comparisons below possible.</p>
+      <h3>Comparing curves</h3>
+      <p>To ask whether, say, two compounds have the same EC50, the curves are fitted twice: once with separate EC50s, once with one EC50 shared between them. If sharing makes the fit much worse than chance would, measured by the extra-sum-of-squares F test, the EC50s differ. The same test answers whether the slopes differ, and whether one curve would do for all <a href="https://global.oup.com/academic/product/fitting-models-to-biological-data-using-linear-and-nonlinear-regression-9780195171808">[4]</a>.</p>
+      <h3>Checked against</h3>
+      <p>The engine is tested against the drc package's published fits of the ryegrass and white mustard data, to six significant figures, and against the certified values of the US National Institute of Standards and Technology's reference problem Rat43 <a href="https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml">[5]</a>, a deliberately awkward sigmoid fit. Its t and F distributions agree with SciPy to nine digits.</p>
+      <h3>Example data</h3>
+      <p>Ryegrass: root length against ferulic acid concentration (Inderjit, Streibig and Olofsdotter, <i>Physiologia Plantarum</i> 114, 2002). Two herbicides: white mustard dry matter against bentazone and glyphosate (Christensen, Teicher and Streibig, <i>Pest Management Science</i> 59, 2003). Five curves: spinach photosynthesis against bentazon and diuron (Streibig, <i>Pesticide Science</i> 55, 1999). All as distributed with drc <a href="https://doi.org/10.1371/journal.pone.0146021">[1]</a>.</p>
+      <h3>References</h3>
+      <p>[1] C. Ritz, F. Baty, J. C. Streibig and D. Gerhard, <a href="https://doi.org/10.1371/journal.pone.0146021">Dose-response analysis using R</a>, <i>PLOS ONE</i> 10, e0146021 (2015).</p>
+      <p>[2] P. G. Gottschalk and J. R. Dunn, <a href="https://doi.org/10.1016/j.ab.2005.04.035">The five-parameter logistic: a characterization and comparison with the four-parameter logistic</a>, <i>Analytical Biochemistry</i> 343, 54–65 (2005).</p>
+      <p>[3] D. W. Marquardt, <a href="https://doi.org/10.1137/0111030">An algorithm for least-squares estimation of nonlinear parameters</a>, <i>J. SIAM</i> 11, 431–441 (1963).</p>
+      <p>[4] H. Motulsky and A. Christopoulos, <i>Fitting Models to Biological Data Using Linear and Nonlinear Regression</i>, Oxford University Press (2004).</p>
+      <p>[5] NIST, <a href="https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml">Statistical Reference Datasets: nonlinear regression</a>.</p>
+    </section>
+  </aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const EXAMPLES = /*EXAMPLES*/;
+const COLORS = ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#000000', '#F0E442'];
+const P = { BOTTOM: 0, TOP: 1, LOGEC50: 2, HILL: 3, ASYM: 4 };
+const NAMES = ['Bottom', 'Top', 'log EC50', 'Hill slope', 'Asymmetry s'];
+const NPTS = 200, MAXN = 50000;
+let wasm, bufX, bufY, bufG, bufF, model = 4, data = null, last = null;
+
+// ---------- parsing ----------
+function parse(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) throw new Error('Paste at least a few rows of data.');
+  const delim = lines.some(l => l.includes('\t')) ? '\t' : lines[0].includes(',') ? ',' : null;
+  const rows = lines.map(l => delim ? l.split(delim).map(c => c.trim()) : l.trim().split(/\s+/));
+  const num = c => c !== '' && isFinite(+c);
+  const header = rows[0].slice(1).some(c => c !== '' && !num(c)) || !num(rows[0][0]);
+  const names = header ? rows[0].slice(1).map((c, i) => c || `Response ${i + 1}`) : rows[0].slice(1).map(() => 'Response');
+  const groups = [...new Set(names)];
+  const colGroup = names.map(n => groups.indexOf(n));
+  const pts = [];
+  for (const r of rows.slice(header ? 1 : 0)) {
+    if (!num(r[0])) continue;
+    let x = +r[0];
+    if ($('logx').checked) x = 10 ** x;
+    for (let c = 1; c < r.length && c - 1 < colGroup.length; c++) if (num(r[c])) pts.push({ x, y: +r[c], g: colGroup[c - 1] });
+  }
+  if (!pts.length) throw new Error('No numbers found.');
+  if (pts.some(p => p.x < 0)) throw new Error('Doses must not be negative. If your doses are logarithms, tick “Doses are already log₁₀”.');
+  return { xname: header ? rows[0][0] || 'Dose' : 'Dose', groups, pts };
+}
+
+// ---------- fitting ----------
+function options() {
+  let fix = 0; const fv = [0, 0, 0, 0, 1];
+  if ($('fixb').checked) { fix |= 1 << P.BOTTOM; fv[P.BOTTOM] = +$('fixbv').value; }
+  if ($('fixt').checked) { fix |= 1 << P.TOP; fv[P.TOP] = +$('fixtv').value; }
+  if ($('fixh').checked) { fix |= 1 << P.HILL; fv[P.HILL] = +$('fixhv').value; }
+  if (model === 4) fix |= 1 << P.ASYM;
+  let share = 0;
+  for (const c of document.querySelectorAll('.share')) if (c.checked) share |= 1 << +c.dataset.p;
+  return { fix, fv, share };
+}
+function runFit(d, fix, fv, share) {
+  const n = d.pts.length, G = d.groups.length;
+  const mem = () => new Float64Array(wasm.memory.buffer);
+  let m = mem();
+  d.pts.forEach((p, i) => { m[bufX / 8 + i] = p.x; m[bufY / 8 + i] = p.y; m[bufG / 8 + i] = p.g; });
+  fv.forEach((v, i) => m[bufF / 8 + i] = v);
+  const np = wasm.fit_curves(bufX, bufY, bufG, n, G, fix, bufF, share, NPTS);
+  if (!np) return null;
+  m = mem();
+  const r = m.subarray(wasm.result() / 8), per = 4 * 5 + 3;
+  const curves = d.groups.map((name, g) => {
+    const o = g * per, par = [];
+    for (let j = 0; j < 5; j++) par.push({ v: r[o + 4 * j], se: r[o + 4 * j + 1], lo: r[o + 4 * j + 2], hi: r[o + 4 * j + 3] });
+    return { name, par, rss: r[o + 20], n: r[o + 21], r2: r[o + 22] };
+  });
+  const gb = G * per;
+  const b = m.subarray(wasm.band() / 8, wasm.band() / 8 + G * NPTS * 4);
+  const band = d.groups.map((_, g) => { const a = []; for (let k = 0; k < NPTS; k++) { const o = (g * NPTS + k) * 4; a.push([b[o], b[o + 1], b[o + 2], b[o + 3]]); } return a; });
+  return { np, curves, band, rss: r[gb], df: r[gb + 1], converged: r[gb + 2] === 1, t: r[gb + 3], fix, share };
+}
+function ftest(full, red) {
+  if (!full || !red || red.df <= full.df || full.df <= 0) return null;
+  const d1 = red.df - full.df, d2 = full.df;
+  const F = Math.max(((red.rss - full.rss) / d1) / (full.rss / d2), 0);
+  return { F, d1, d2, p: wasm.f_pvalue(F, d1, d2) };
+}
+
+// ---------- formatting ----------
+function fmt(v, sig = 4) {
+  if (!isFinite(v)) return '—';
+  const a = Math.abs(v);
+  if (a !== 0 && (a < 1e-3 || a >= 1e5)) return v.toExponential(sig - 1).replace('e', '×10^').replace(/\^\+?(-?)0*(\d+)/, (m, s, d) => '^' + s + d).replace(/\^(-?\d+)/, (m, e) => supers(e));
+  return (+v.toPrecision(sig)).toString();
+}
+function supers(e) { const s = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' }; return [...e].map(c => s[c]).join(''); }
+const fp = p => p < 0.0001 ? 'p < 0.0001' : `p = ${p.toPrecision(2)}`;
+
+// ---------- table, warnings, comparisons ----------
+function table(d, f) {
+  const fixed = j => (f.fix >> j) & 1, shared = j => (f.share >> j) & 1 && d.groups.length > 1;
+  const cell = (c, j) => {
+    const q = c.par[j];
+    if (fixed(j)) return `${fmt(q.v)}<small>fixed</small>`;
+    const tag = shared(j) ? '<span class="tag">shared</span>' : '';
+    if (j === P.LOGEC50) return `${fmt(10 ** q.v)}${tag}<small>${fmt(10 ** q.lo)} to ${fmt(10 ** q.hi)} · log ${q.v.toFixed(3)} ± ${q.se.toFixed(3)}</small>`;
+    return `${fmt(q.v)}${tag}<small>± ${fmt(q.se, 2)} · ${fmt(q.lo)} to ${fmt(q.hi)}</small>`;
+  };
+  const cols = [P.BOTTOM, P.TOP, P.LOGEC50, P.HILL].concat(model === 5 ? [P.ASYM] : []);
+  const rising = f.curves.every(c => c.par[P.HILL].v > 0), ecname = rising ? 'EC50' : f.curves.every(c => c.par[P.HILL].v < 0) ? 'IC50' : 'EC50 / IC50';
+  let h = `<table><tr><th>Curve</th>${cols.map(j => `<th>${j === P.LOGEC50 ? ecname + ' <span style="text-transform:none;font-weight:400">95% CI</span>' : NAMES[j]}</th>`).join('')}<th>R²</th><th>n</th></tr>`;
+  f.curves.forEach((c, g) => {
+    h += `<tr><td><span class="sw" style="background:${COLORS[g % COLORS.length]}"></span>${esc(c.name)}</td>${cols.map(j => `<td>${cell(c, j)}</td>`).join('')}<td>${c.r2.toFixed(3)}</td><td>${c.n}</td></tr>`;
+  });
+  h += '</table>';
+  $('table').innerHTML = h;
+  // warnings: the cases where a number in that table should not be trusted
+  const w = [];
+  if (!f.converged) w.push('The fit did not fully converge; treat the numbers with caution.');
+  f.curves.forEach((c, g) => {
+    const xs = d.pts.filter(p => p.g === g && p.x > 0).map(p => Math.log10(p.x)), ys = d.pts.filter(p => p.g === g).map(p => p.y);
+    const l = c.par[P.LOGEC50];
+    if (!fixed(P.LOGEC50) && (l.v < Math.min(...xs) || l.v > Math.max(...xs))) w.push(`${c.name}: the ${ecname} lies outside the doses tested, so it is an extrapolation.`);
+    if (!fixed(P.LOGEC50) && l.hi - l.lo > 2) w.push(`${c.name}: the ${ecname} is poorly determined (its 95% interval spans more than a hundredfold). More doses around the steep part of the curve would pin it down.`);
+    const span = Math.max(...ys) - Math.min(...ys);
+    for (const [j, name] of [[P.BOTTOM, 'bottom'], [P.TOP, 'top']]) {
+      if (fixed(j)) continue;
+      const v = c.par[j].v;
+      if (v < Math.min(...ys) - 0.25 * span || v > Math.max(...ys) + 0.25 * span) w.push(`${c.name}: the fitted ${name} lies well beyond the data, so the curve never reaches that plateau. Consider fixing it.`);
+    }
+    if (!fixed(P.HILL) && Math.abs(c.par[P.HILL].v) > 10) w.push(`${c.name}: the Hill slope is very steep (${fmt(c.par[P.HILL].v, 3)}); the data may not contain any points on the slope itself.`);
+  });
+  $('warnings').innerHTML = w.map(t => `<p class="warn">⚠ ${esc(t)}</p>`).join('');
+}
+function compare(d, f, o) {
+  const G = d.groups.length;
+  $('compare').hidden = G < 2;
+  if (G < 2) return;
+  const out = [];
+  const test = (bit, q, yes, no) => {
+    if ((o.fix >> bit) & 1 || (o.share >> bit) & 1) return;
+    const red = runFit(d, o.fix, o.fv, o.share | (1 << bit)), t = ftest(f, red);
+    if (t) out.push(`<p>${q} <b class="${t.p < 0.05 ? 'yes' : ''}">${t.p < 0.05 ? yes : no}</b> <span class="hint">(F = ${t.F.toFixed(2)}, df ${t.d1}, ${t.d2}; ${fp(t.p)})</span></p>`);
+  };
+  test(P.LOGEC50, `Is the ${G > 2 ? 'EC50 the same for all curves' : 'EC50 the same for both'}?`, 'No, they differ.', 'No evidence they differ.');
+  test(P.HILL, 'Is the Hill slope the same?', 'No, the slopes differ.', 'No evidence they differ.');
+  // one curve for everything
+  let all = o.share; for (let j = 0; j < 5; j++) if (!((o.fix >> j) & 1)) all |= 1 << j;
+  if (all !== o.share) { const t = ftest(f, runFit(d, o.fix, o.fv, all)); if (t) out.push(`<p>Would one curve fit all the data? <b class="${t.p < 0.05 ? 'yes' : ''}">${t.p < 0.05 ? 'No, the curves differ.' : 'Yes, no evidence they differ.'}</b> <span class="hint">(F = ${t.F.toFixed(2)}, df ${t.d1}, ${t.d2}; ${fp(t.p)})</span></p>`); }
+  // potency of each curve relative to the first
+  if (!((o.share >> P.LOGEC50) & 1) && !((o.fix >> P.LOGEC50) & 1)) {
+    const a = f.curves[0].par[P.LOGEC50];
+    const rows = f.curves.slice(1).map(c => {
+      const b = c.par[P.LOGEC50], diff = b.v - a.v, se = Math.hypot(a.se, b.se);
+      return `${esc(c.name)}: ${fmt(10 ** diff, 3)}× (95% CI ${fmt(10 ** (diff - f.t * se), 3)} to ${fmt(10 ** (diff + f.t * se), 3)})`;
+    });
+    out.push(`<p>EC50 relative to ${esc(f.curves[0].name)}: ${rows.join('; ')}.</p>`);
+  }
+  out.push('<p class="hint">Each test compares the fit above with one where that parameter is shared, by the extra-sum-of-squares F test. The ratio interval treats the curves’ EC50s as independent, which is exact when nothing is shared.</p>');
+  $('tests').innerHTML = out.join('');
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- plot ----------
+function plot(d, f) {
+  const W = Math.max($('plot').clientWidth, 320), H = Math.round(Math.min(Math.max(W * 0.55, 300), 520));
+  const m = { l: 64, r: 16, t: 14, b: 50 };
+  const lxs = f.band[0].map(p => p[0]), lo = lxs[0], hi = lxs.at(-1);
+  const hasZero = d.pts.some(p => p.x === 0), zx = lo - 0.7;           // zero dose sits left of a break
+  const x0 = hasZero ? zx - 0.3 : lo;
+  const X = lx => m.l + (W - m.l - m.r) * (lx - x0) / (hi - x0);
+  const show = $('bands').checked;
+  let ymin = Math.min(...d.pts.map(p => p.y)), ymax = Math.max(...d.pts.map(p => p.y));
+  for (const b of f.band) for (const p of b) { ymin = Math.min(ymin, show ? p[2] : p[1]); ymax = Math.max(ymax, show ? p[3] : p[1]); }
+  const pad = 0.06 * (ymax - ymin || 1); ymin -= pad; ymax += pad;
+  const step = niceStep((ymax - ymin) / 6), y0 = Math.floor(ymin / step) * step, y1 = Math.ceil(ymax / step) * step;
+  const Y = v => H - m.b - (H - m.t - m.b) * (v - y0) / (y1 - y0);
+  const ink = '#111827', mute = '#6b7280', grid = '#e5e7eb';
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="system-ui, sans-serif" font-size="12">`;
+  s += `<rect width="${W}" height="${H}" fill="#ffffff"/>`;
+  for (let v = y0; v <= y1 + 1e-9; v += step) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${grid}"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" fill="${mute}">${fmt(+v.toPrecision(10))}</text>`;
+  // decade ticks
+  for (let k = Math.ceil(lo); k <= Math.floor(hi); k++) {
+    s += `<line x1="${X(k)}" x2="${X(k)}" y1="${H - m.b}" y2="${H - m.b + 6}" stroke="${ink}"/><text x="${X(k)}" y="${H - m.b + 20}" text-anchor="middle" fill="${ink}">${decade(k)}</text>`;
+    for (let j = 2; j < 10; j++) { const v = k + Math.log10(j); if (v < hi) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${H - m.b}" y2="${H - m.b + 3}" stroke="${ink}"/>`; }
+  }
+  const axL = hasZero ? X(lo) - 6 : m.l;
+  s += `<line x1="${axL}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" stroke="${ink}"/>`;
+  s += `<line x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${H - m.b}" stroke="${ink}"/>`;
+  if (hasZero) {
+    s += `<line x1="${m.l}" x2="${X(zx) + 14}" y1="${H - m.b}" y2="${H - m.b}" stroke="${ink}"/>`;
+    s += `<line x1="${X(zx)}" x2="${X(zx)}" y1="${H - m.b}" y2="${H - m.b + 6}" stroke="${ink}"/><text x="${X(zx)}" y="${H - m.b + 20}" text-anchor="middle" fill="${ink}">0</text>`;
+    const bx = X(zx) + 20; s += `<path d="M${bx - 4},${H - m.b + 5}l6,-10M${bx + 1},${H - m.b + 5}l6,-10" stroke="${ink}"/>`;
+  }
+  s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 10}" text-anchor="middle" fill="${ink}">${esc(d.xname)}</text>`;
+  s += `<text transform="translate(16 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle" fill="${ink}">${esc(d.groups.length === 1 ? d.groups[0] : 'Response')}</text>`;
+  f.band.forEach((b, g) => {
+    const c = COLORS[g % COLORS.length];
+    if (show) s += `<path d="M${b.map(p => `${X(p[0]).toFixed(1)},${Y(p[3]).toFixed(1)}`).join('L')}L${b.slice().reverse().map(p => `${X(p[0]).toFixed(1)},${Y(p[2]).toFixed(1)}`).join('L')}Z" fill="${c}" fill-opacity="0.13"/>`;
+    s += `<path d="M${b.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('L')}" fill="none" stroke="${c}" stroke-width="2"/>`;
+    const l = f.curves[g].par[P.LOGEC50].v, half = (f.curves[g].par[P.TOP].v + f.curves[g].par[P.BOTTOM].v) / 2;
+    if (l > lo && l < hi) s += `<line x1="${X(l)}" x2="${X(l)}" y1="${Y(half)}" y2="${H - m.b}" stroke="${c}" stroke-dasharray="3 3"/>`;
+  });
+  const px = x => x > 0 ? X(Math.log10(x)) : X(zx);
+  d.groups.forEach((_, g) => {
+    const c = COLORS[g % COLORS.length], pts = d.pts.filter(p => p.g === g);
+    if ($('means').checked) {
+      const by = new Map(); for (const p of pts) by.set(p.x, [...(by.get(p.x) || []), p.y]);
+      for (const [x, ys] of by) {
+        const mu = ys.reduce((a, b) => a + b, 0) / ys.length, sd = ys.length > 1 ? Math.sqrt(ys.reduce((a, b) => a + (b - mu) ** 2, 0) / (ys.length - 1)) : 0;
+        s += `<line x1="${px(x)}" x2="${px(x)}" y1="${Y(mu - sd)}" y2="${Y(mu + sd)}" stroke="${c}"/><circle cx="${px(x)}" cy="${Y(mu)}" r="4" fill="${c}"/>`;
+      }
+    } else for (const p of pts) s += `<circle cx="${px(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="3" fill="${c}" fill-opacity="0.75"/>`;
+  });
+  if (d.groups.length > 1) d.groups.forEach((name, g) => {
+    const y = m.t + 8 + g * 18; s += `<circle cx="${W - m.r - 150}" cy="${y}" r="5" fill="${COLORS[g % COLORS.length]}"/><text x="${W - m.r - 140}" y="${y + 4}" fill="${ink}">${esc(name)}</text>`;
+  });
+  s += '</svg>';
+  $('plot').innerHTML = s;
+}
+function niceStep(raw) { const p = 10 ** Math.floor(Math.log10(raw)), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
+function decade(k) { return k >= -3 && k <= 4 ? String(+(10 ** k).toPrecision(1)) : `10${supers(String(k))}`; }
+
+// ---------- run ----------
+function update() {
+  $('parseerr').textContent = '';
+  try { data = parse($('data').value); } catch (e) { $('parseerr').textContent = e.message; return; }
+  if (data.pts.length > MAXN) { $('parseerr').textContent = `Too many points (${data.pts.length}).`; return; }
+  const o = options();
+  const f = runFit(data, o.fix, o.fv, o.share);
+  if (!f) { $('parseerr').textContent = 'Not enough data points for this many parameters.'; return; }
+  last = { d: data, f };
+  compare(data, f, o);          // runs extra fits; uses only their sums of squares
+  plot(data, f); table(data, f);
+  $('title').textContent = data.groups.length === 1 ? data.groups[0] : `${data.groups.length} curves`;
+}
+let timer; const later = () => { clearTimeout(timer); timer = setTimeout(update, 250); };
+$('data').addEventListener('input', later);
+for (const id of ['logx', 'fixb', 'fixt', 'fixh', 'means', 'bands']) $(id).onchange = update;
+for (const id of ['fixbv', 'fixtv', 'fixhv']) $(id).addEventListener('input', later);
+for (const c of document.querySelectorAll('.share')) c.onchange = update;
+for (const b of document.querySelectorAll('[data-model]')) b.onclick = () => {
+  model = +b.dataset.model; for (const o of document.querySelectorAll('[data-model]')) o.setAttribute('aria-pressed', o === b); update();
+};
+for (const b of document.querySelectorAll('[data-ex]')) b.onclick = () => { $('data').value = EXAMPLES[b.dataset.ex]; $('logx').checked = false; update(); };
+$('svg').onclick = () => { if (!last) return; save(new Blob([$('plot').innerHTML], { type: 'image/svg+xml' }), 'dose-response.svg'); };
+$('csv').onclick = () => {
+  if (!last) return;
+  const rows = [['curve', 'parameter', 'value', 'se', 'ci_low', 'ci_high']];
+  for (const c of last.f.curves) c.par.forEach((q, j) => { if (j < 4 || model === 5) rows.push([c.name, NAMES[j], q.v, q.se, q.lo, q.hi]); });
+  for (const c of last.f.curves) { const q = c.par[P.LOGEC50]; rows.push([c.name, 'EC50', 10 ** q.v, '', 10 ** q.lo, 10 ** q.hi]); }
+  save(new Blob([rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n')], { type: 'text/csv' }), 'dose-response.csv');
+};
+function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+function showTab(which) { for (const [t, p] of [['tab-controls', 'controls'], ['tab-docs', 'docs']]) { const on = p === which; $(t).setAttribute('aria-selected', on); $(p).hidden = !on; } }
+$('tab-controls').onclick = () => showTab('controls'); $('tab-docs').onclick = () => showTab('docs'); showTab('controls');
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => last && plot(last.d, last.f), 150); });
+(async () => {
+  const bytes = await (await fetch('dose.wasm')).arrayBuffer();
+  wasm = (await WebAssembly.instantiate(bytes)).instance.exports;
+  bufX = wasm.alloc(MAXN); bufY = wasm.alloc(MAXN); bufG = wasm.alloc(MAXN); bufF = wasm.alloc(5);
+  $('data').value = EXAMPLES.salba; update();
+})();
+</script>
+</body>
+</html>
