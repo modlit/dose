@@ -2,11 +2,17 @@
 # Build:  cargo build --release --target wasm32-unknown-unknown
 #         cp target/wasm32-unknown-unknown/release/dose.wasm ../../public/dose/
 [package]
-name = "dose-web"
+name = "modlit-dose"
 version = "0.1.0"
 edition = "2021"
+description = "Dose-response curve fitting (4PL and 5PL) with standard errors, confidence bands and shared parameters, checked against the R package drc"
 repository = "https://github.com/modlit/dose"
+homepage = "https://modlit.io/dose/"
+readme = "README.md"
 license = "MIT"
+keywords = ["dose-response", "ec50", "curve-fitting", "logistic", "wasm"]
+categories = ["science", "mathematics", "wasm"]
+include = ["/src/**", "/README.md", "/LICENSE"]
 
 [lib]
 name = "dose"
