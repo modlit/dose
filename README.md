@@ -22,6 +22,13 @@ cargo build --release --target wasm32-unknown-unknown
 
 The engine is then `target/wasm32-unknown-unknown/release/dose.wasm`, the file the page loads.
 
+## Use it in your own code
+
+Not published yet: the packages below build and pass their tests, but are not on crates.io or npm.
+
+- **Rust:** the crate `modlit-dose` (library name `dose`) gives the model and the fitting as plain Rust: `dose::fit`, `dose::curve`, `dose::Spec`, and the t and F distributions. The WebAssembly interface is compiled only for `wasm32`.
+- **JavaScript:** `npm/` is the package `@modlit/dose`, the engine plus a small wrapper with no dependencies, for browsers and Node 18+. See [npm/README.md](npm/README.md). To build and test it: `cd npm && npm run build && npm test`.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE).

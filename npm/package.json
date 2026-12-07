@@ -1,0 +1,17 @@
+{
+  "name": "@modlit/dose",
+  "version": "0.1.0",
+  "description": "Dose-response curve fitting (4PL and 5PL) in WebAssembly, checked against the R package drc. No dependencies.",
+  "type": "module",
+  "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" }, "./dose.wasm": "./dose.wasm" },
+  "files": ["index.js", "index.d.ts", "dose.wasm", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "cargo build --release --target wasm32-unknown-unknown --manifest-path ../Cargo.toml && cp ../target/wasm32-unknown-unknown/release/dose.wasm . && cp ../LICENSE .",
+    "test": "node --test test.mjs"
+  },
+  "engines": { "node": ">=18" },
+  "keywords": ["dose-response", "4pl", "5pl", "ec50", "curve-fitting", "webassembly", "drc"],
+  "homepage": "https://modlit.io/dose/",
+  "repository": { "type": "git", "url": "git+https://github.com/modlit/dose.git", "directory": "npm" },
+  "license": "MIT"
+}

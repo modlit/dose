@@ -363,6 +363,11 @@ pub fn f_sf(f: f64, d1: f64, d2: f64) -> f64 {
 //
 // The page writes x, y and group into buffers from alloc(), calls fit_curves(), and reads results
 // from result() and band().
+//
+// It is compiled only for wasm32, so a native build of the crate exports no unmangled symbols.
+#[cfg(target_arch = "wasm32")]
+mod wasm {
+use super::*;
 
 struct App { fit: Option<Fit>, out: Vec<f64>, band: Vec<f64> }
 static mut APP: App = App { fit: None, out: Vec::new(), band: Vec::new() };
@@ -433,6 +438,7 @@ pub extern "C" fn fit_curves(px: *const f64, py: *const f64, pg: *const f64, n: 
 #[no_mangle] pub extern "C" fn f_pvalue(f: f64, d1: f64, d2: f64) -> f64 { f_sf(f, d1, d2) }
 #[no_mangle] pub extern "C" fn t_q(p: f64, d: f64) -> f64 { t_quantile(p, d) }
 #[no_mangle] pub extern "C" fn curve_at(x: f64, b: f64, t: f64, l: f64, h: f64, s: f64) -> f64 { curve(x, &[b, t, l, h, s]) }
+}
 
 #[cfg(test)]
 mod tests {
